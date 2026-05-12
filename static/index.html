@@ -1,0 +1,992 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Afriland First Bank — Risk Intelligence Dashboard</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --green:  #10b981;
+    --orange: #f59e0b;
+    --red:    #ef4444;
+    --text:   #f1f5f9;
+    --muted:  #94a3b8;
+  }
+  body { background: #030712; color: var(--text); font-family: 'Inter', system-ui, sans-serif; }
+
+  ::-webkit-scrollbar { width: 6px; } ::-webkit-scrollbar-track { background: #111827; }
+  ::-webkit-scrollbar-thumb { background: #374151; border-radius: 3px; }
+
+  @keyframes pulse-dot { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.4;transform:scale(1.3)} }
+  .pulse { animation: pulse-dot 1.4s ease-in-out infinite; }
+
+  @keyframes flash-border { 0%{box-shadow:0 0 0 2px rgba(99,102,241,.8)} 100%{box-shadow:none} }
+  .flash { animation: flash-border 0.6s ease-out; }
+
+  .kpi-value { transition: color 0.3s; }
+
+  .accordion-body { max-height: 0; overflow: hidden; transition: max-height 0.35s ease; }
+  .accordion-body.open { max-height: 2000px; }
+
+  .tab-section { display: none; }
+  .tab-section.active { display: block; }
+
+  .formula { font-family: 'Courier New', monospace; background: #111827;
+             border-left: 3px solid #4f46e5; padding: .5rem 1rem; border-radius: 0 .375rem .375rem 0; font-size:.75rem; }
+
+  /* Card status borders */
+  .status-green  { border-color: var(--green) !important; }
+  .status-orange { border-color: var(--orange) !important; }
+  .status-red    { border-color: var(--red) !important; }
+
+  /* Card interactive states */
+  .kpi-card { transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.15s ease, border-color 0.15s ease; }
+  .kpi-card:hover { transform: translateY(-3px); box-shadow: 0 6px 24px rgba(0,0,0,.45); }
+  .kpi-card.card-active { background: #1e293b !important; box-shadow: 0 0 0 1px rgba(99,102,241,.4), 0 6px 24px rgba(0,0,0,.5); }
+  .chevron { transition: transform 0.25s ease; display: inline-block; font-size:.65rem; color: #475569; }
+  .card-active .chevron { transform: rotate(180deg); color: #818cf8; }
+
+  /* Progress bar on cards */
+  .kpi-bar-track { position:relative; height:4px; background:#1f2937; border-radius:9999px; overflow:visible; margin-top:10px; }
+  .kpi-bar-fill  { height:100%; border-radius:9999px; transition: width .6s ease, background .4s; }
+  .kpi-bar-mark  { position:absolute; top:-3px; width:2px; height:10px; background:#64748b; border-radius:1px; }
+
+  /* Alert dot badge on cards */
+  .alert-dot { display:inline-flex; align-items:center; gap:3px; font-size:.65rem; font-weight:700;
+               background:rgba(239,68,68,.18); color:#ef4444; padding:1px 6px;
+               border-radius:9999px; line-height:1.4; }
+
+  /* Chart container */
+  .chart-wrap { position:relative; height:200px; }
+
+  /* Glow on stress */
+  .stress-glow { box-shadow: 0 0 18px 3px rgba(239,68,68,.55); }
+
+  /* Pill badge */
+  .badge { display:inline-block; padding:.15rem .6rem; border-radius:9999px; font-size:.72rem; font-weight:600; }
+  .badge-green  { background:rgba(16,185,129,.2);  color:var(--green); }
+  .badge-orange { background:rgba(245,158,11,.2);  color:var(--orange); }
+  .badge-red    { background:rgba(239,68,68,.2);   color:var(--red); }
+
+  /* Executive insight box */
+  .insight-box { border-radius:.5rem; padding:.875rem 1rem; margin-bottom:.875rem; border-left:3px solid; font-size:.82rem; line-height:1.6; }
+  .insight-green  { background:rgba(16,185,129,.07);  border-color:var(--green);  color:#a7f3d0; }
+  .insight-orange { background:rgba(245,158,11,.08);  border-color:var(--orange); color:#fde68a; }
+  .insight-red    { background:rgba(239,68,68,.09);   border-color:var(--red);    color:#fca5a5; }
+
+  /* Sub-metric value colors */
+  .val-green  { color: var(--green)  !important; }
+  .val-orange { color: var(--orange) !important; }
+  .val-red    { color: var(--red)    !important; }
+
+  /* Collapsible formula toggle */
+  .formula-toggle { cursor:pointer; display:flex; align-items:center; gap:6px;
+                    color:#818cf8; font-size:.72rem; font-weight:600; text-transform:uppercase;
+                    letter-spacing:.06em; margin-top:.75rem; user-select:none; }
+  .formula-toggle:hover { color:#a5b4fc; }
+  .ftoggle-arrow { transition: transform .2s; font-size:.6rem; }
+  .formula-section { max-height:0; overflow:hidden; transition:max-height .3s ease; }
+  .formula-section.open { max-height:600px; }
+
+  /* Reference table */
+  .ref-table th { background:#1f2937; color:var(--muted); font-size:.75rem; text-transform:uppercase; letter-spacing:.05em; }
+  .ref-table td, .ref-table th { padding:.55rem .75rem; border-bottom:1px solid #1f2937; }
+  .ref-table tr:last-child td { border-bottom:none; }
+  .ref-table tr:hover td { background:#111827; }
+
+  /* Model card */
+  .model-card { background:#111827; border:1px solid #1f2937; border-radius:.75rem; padding:1.25rem; }
+  .model-card h3 { color:#818cf8; font-size:.95rem; font-weight:700; margin-bottom:.5rem; }
+
+  /* Info tooltip */
+  .tip-wrap { position:relative; display:inline-flex; align-items:center; cursor:help; }
+  .tip-wrap .tip-box {
+    display:none; position:absolute; bottom:calc(100% + 8px); left:50%;
+    transform:translateX(-50%); width:210px; background:#1e293b; border:1px solid #334155;
+    color:#cbd5e1; font-size:11px; line-height:1.5; padding:7px 10px; border-radius:7px;
+    box-shadow:0 6px 18px rgba(0,0,0,.55); z-index:200; white-space:normal; text-align:left;
+    font-weight:400; text-transform:none; letter-spacing:0; pointer-events:none;
+  }
+  .tip-wrap .tip-box::after {
+    content:''; position:absolute; top:100%; left:50%; transform:translateX(-50%);
+    border:5px solid transparent; border-top-color:#334155;
+  }
+  .tip-wrap:hover .tip-box { display:block; }
+
+  /* Exec status strip */
+  .exec-strip { display:flex; align-items:center; gap:12px; background:#0f172a;
+                border:1px solid #1e293b; border-radius:.75rem; padding:.625rem 1rem;
+                margin-bottom:.625rem; flex-wrap:wrap; }
+  .exec-count { display:flex; align-items:center; gap:5px; font-size:.78rem; font-weight:600; }
+
+  /* Stress action banner */
+  .stress-banner { display:none; background:rgba(239,68,68,.1); border:1px solid rgba(239,68,68,.3);
+                   border-radius:.5rem; padding:.6rem 1rem; margin-bottom:.625rem;
+                   font-size:.78rem; color:#fca5a5; }
+  .stress-banner.show { display:flex; align-items:flex-start; gap:.5rem; }
+</style>
+</head>
+<body class="min-h-screen">
+
+<!-- TOP BAR -->
+<header id="topbar" class="fixed top-0 left-0 right-0 z-50 flex items-center justify-between px-5 py-3 bg-gray-900 border-b border-gray-800 shadow-lg">
+  <div class="text-sm font-semibold text-slate-200 tracking-wide">Afriland First Bank &mdash; Risk Intelligence Dashboard</div>
+  <div id="clock" class="text-lg font-mono text-slate-100 tabular-nums"></div>
+  <div class="flex items-center gap-2 text-sm">
+    <span id="stress-indicator" class="hidden flex items-center gap-1.5 text-red-400 font-semibold mr-2">
+      <span class="inline-block w-2.5 h-2.5 rounded-full bg-red-500 pulse"></span>
+      <span id="stress-label">Stress Event</span>
+    </span>
+    <span class="flex items-center gap-1.5 text-emerald-400 font-medium">
+      <span class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-500 pulse"></span>
+      Live &middot; 30s refresh
+    </span>
+  </div>
+</header>
+
+<!-- TAB BAR -->
+<div class="fixed top-[57px] left-0 right-0 z-40 flex gap-2 px-5 py-2.5 bg-gray-950 border-b border-gray-800">
+  <button onclick="switchTab('dashboard')" id="tab-dashboard" class="tab-btn px-4 py-1.5 rounded-full text-sm font-medium transition-all bg-gray-700 text-white">Dashboard</button>
+  <button onclick="switchTab('reference')" id="tab-reference" class="tab-btn px-4 py-1.5 rounded-full text-sm font-medium transition-all bg-gray-800 text-slate-400 hover:text-slate-200">Reference</button>
+</div>
+
+<main class="pt-[110px] px-4 pb-10 max-w-screen-xl mx-auto">
+
+<!-- TAB A: DASHBOARD -->
+<section id="section-dashboard" class="tab-section active">
+
+  <!-- Stress action banner -->
+  <div id="stress-banner" class="stress-banner">
+    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 shrink-0 mt-0.5 text-red-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/>
+    </svg>
+    <span id="stress-action-text"></span>
+  </div>
+
+  <!-- Executive status strip -->
+  <div class="exec-strip" id="exec-strip">
+    <span class="text-[11px] text-slate-500 uppercase tracking-wide font-semibold mr-1">Portfolio Health</span>
+    <span class="exec-count" id="exec-green"><span class="w-2 h-2 rounded-full bg-emerald-500"></span><span>—</span></span>
+    <span class="exec-count" id="exec-orange"><span class="w-2 h-2 rounded-full bg-amber-400"></span><span>—</span></span>
+    <span class="exec-count" id="exec-red"><span class="w-2 h-2 rounded-full bg-red-500"></span><span>—</span></span>
+    <span class="text-slate-700 mx-1">|</span>
+    <span id="exec-summary" class="text-xs text-slate-400 italic"></span>
+  </div>
+
+  <!-- Navigation hint -->
+  <div class="flex items-center gap-2 mb-2.5 px-1 text-xs text-slate-500 select-none">
+    <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5 shrink-0 text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M12 2a10 10 0 100 20A10 10 0 0012 2z"/>
+    </svg>
+    <span>Select a KPI card to drill into executive insight, metrics, charts, and alerts &mdash; click again to collapse.</span>
+  </div>
+
+  <!-- KPI cards -->
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 mb-3" id="kpi-cards">
+
+    <!-- KPI 1 -->
+    <div id="card-kpi1" onclick="togglePanel('kpi1')" class="kpi-card bg-gray-900 border-2 border-gray-700 rounded-xl p-4 cursor-pointer hover:border-gray-500 transition-all select-none">
+      <div class="flex items-center justify-between mb-1">
+        <div class="text-xs text-slate-400 font-medium uppercase tracking-wide">Credit Risk</div>
+        <span class="chevron">&#9660;</span>
+      </div>
+      <div class="text-xs text-slate-500 mb-2">CoR Avoidance &amp; NPL Recovery</div>
+      <div class="flex items-end justify-between">
+        <span id="val-kpi1" class="kpi-value text-2xl font-bold text-slate-100">—</span>
+        <span id="badge-kpi1" class="badge badge-green">—</span>
+      </div>
+      <div class="flex items-center justify-between mt-1.5">
+        <span id="trend-kpi1" class="text-lg"></span>
+        <span id="alert-dot-kpi1" class="hidden alert-dot">! alerts</span>
+      </div>
+      <div class="kpi-bar-track">
+        <div id="bar-kpi1" class="kpi-bar-fill bg-emerald-500" style="width:0%"></div>
+        <div id="mark-kpi1" class="kpi-bar-mark"></div>
+      </div>
+      <div class="flex justify-between mt-1">
+        <span id="delta-kpi1" class="text-[10px] text-slate-500"></span>
+        <span class="text-[10px] text-slate-600">vs breakeven</span>
+      </div>
+    </div>
+
+    <!-- KPI 2 -->
+    <div id="card-kpi2" onclick="togglePanel('kpi2')" class="kpi-card bg-gray-900 border-2 border-gray-700 rounded-xl p-4 cursor-pointer hover:border-gray-500 transition-all select-none">
+      <div class="flex items-center justify-between mb-1">
+        <div class="text-xs text-slate-400 font-medium uppercase tracking-wide">Market / IRR Risk</div>
+        <span class="chevron">&#9660;</span>
+      </div>
+      <div class="text-xs text-slate-500 mb-2">Risk-Adjusted NIS Ratio</div>
+      <div class="flex items-end justify-between">
+        <span id="val-kpi2" class="kpi-value text-2xl font-bold text-slate-100">—</span>
+        <span id="badge-kpi2" class="badge badge-green">—</span>
+      </div>
+      <div class="flex items-center justify-between mt-1.5">
+        <span id="trend-kpi2" class="text-lg"></span>
+        <span id="alert-dot-kpi2" class="hidden alert-dot">! alerts</span>
+      </div>
+      <div class="kpi-bar-track">
+        <div id="bar-kpi2" class="kpi-bar-fill bg-emerald-500" style="width:0%"></div>
+        <div id="mark-kpi2" class="kpi-bar-mark"></div>
+      </div>
+      <div class="flex justify-between mt-1">
+        <span id="delta-kpi2" class="text-[10px] text-slate-500"></span>
+        <span class="text-[10px] text-slate-600">vs 60% target</span>
+      </div>
+    </div>
+
+    <!-- KPI 3 -->
+    <div id="card-kpi3" onclick="togglePanel('kpi3')" class="kpi-card bg-gray-900 border-2 border-gray-700 rounded-xl p-4 cursor-pointer hover:border-gray-500 transition-all select-none">
+      <div class="flex items-center justify-between mb-1">
+        <div class="text-xs text-slate-400 font-medium uppercase tracking-wide">Operational / Revenue</div>
+        <span class="chevron">&#9660;</span>
+      </div>
+      <div class="text-xs text-slate-500 mb-2">NIR Scaling Factor</div>
+      <div class="flex items-end justify-between">
+        <span id="val-kpi3" class="kpi-value text-2xl font-bold text-slate-100">—</span>
+        <span id="badge-kpi3" class="badge badge-green">—</span>
+      </div>
+      <div class="flex items-center justify-between mt-1.5">
+        <span id="trend-kpi3" class="text-lg"></span>
+        <span id="alert-dot-kpi3" class="hidden alert-dot">! alerts</span>
+      </div>
+      <div class="kpi-bar-track">
+        <div id="bar-kpi3" class="kpi-bar-fill bg-emerald-500" style="width:0%"></div>
+        <div id="mark-kpi3" class="kpi-bar-mark"></div>
+      </div>
+      <div class="flex justify-between mt-1">
+        <span id="delta-kpi3" class="text-[10px] text-slate-500"></span>
+        <span class="text-[10px] text-slate-600">vs 1% floor</span>
+      </div>
+    </div>
+
+    <!-- KPI 4 -->
+    <div id="card-kpi4" onclick="togglePanel('kpi4')" class="kpi-card bg-gray-900 border-2 border-gray-700 rounded-xl p-4 cursor-pointer hover:border-gray-500 transition-all select-none">
+      <div class="flex items-center justify-between mb-1">
+        <div class="text-xs text-slate-400 font-medium uppercase tracking-wide">Liquidity Risk</div>
+        <span class="chevron">&#9660;</span>
+      </div>
+      <div class="text-xs text-slate-500 mb-2">CEMAC-Adapted LCR</div>
+      <div class="flex items-end justify-between">
+        <span id="val-kpi4" class="kpi-value text-2xl font-bold text-slate-100">—</span>
+        <span id="badge-kpi4" class="badge badge-green">—</span>
+      </div>
+      <div class="flex items-center justify-between mt-1.5">
+        <span id="trend-kpi4" class="text-lg"></span>
+        <span id="alert-dot-kpi4" class="hidden alert-dot">! alerts</span>
+      </div>
+      <div class="kpi-bar-track">
+        <div id="bar-kpi4" class="kpi-bar-fill bg-emerald-500" style="width:0%"></div>
+        <div id="mark-kpi4" class="kpi-bar-mark"></div>
+      </div>
+      <div class="flex justify-between mt-1">
+        <span id="delta-kpi4" class="text-[10px] text-slate-500"></span>
+        <span class="text-[10px] text-slate-600">vs COBAC 80%</span>
+      </div>
+    </div>
+
+    <!-- KPI 5 -->
+    <div id="card-kpi5" onclick="togglePanel('kpi5')" class="kpi-card bg-gray-900 border-2 border-gray-700 rounded-xl p-4 cursor-pointer hover:border-gray-500 transition-all select-none">
+      <div class="flex items-center justify-between mb-1">
+        <div class="text-xs text-slate-400 font-medium uppercase tracking-wide">Capital Adequacy</div>
+        <span class="chevron">&#9660;</span>
+      </div>
+      <div class="text-xs text-slate-500 mb-2">CEMAC-Adapted CAR</div>
+      <div class="flex items-end justify-between">
+        <span id="val-kpi5" class="kpi-value text-2xl font-bold text-slate-100">—</span>
+        <span id="badge-kpi5" class="badge badge-green">—</span>
+      </div>
+      <div class="flex items-center justify-between mt-1.5">
+        <span id="trend-kpi5" class="text-lg"></span>
+        <span id="alert-dot-kpi5" class="hidden alert-dot">! alerts</span>
+      </div>
+      <div class="kpi-bar-track">
+        <div id="bar-kpi5" class="kpi-bar-fill bg-emerald-500" style="width:0%"></div>
+        <div id="mark-kpi5" class="kpi-bar-mark"></div>
+      </div>
+      <div class="flex justify-between mt-1">
+        <span id="delta-kpi5" class="text-[10px] text-slate-500"></span>
+        <span class="text-[10px] text-slate-600">vs COBAC 8%</span>
+      </div>
+    </div>
+
+  </div><!-- /kpi-cards -->
+
+  <!-- DRILL-DOWN PANELS -->
+
+  <!-- KPI 1 Panel -->
+  <div id="panel-kpi1" class="mb-3 bg-gray-900 border border-gray-800 rounded-xl overflow-hidden">
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-0">
+      <div class="p-5 border-r border-gray-800">
+        <h3 class="text-xs font-semibold text-slate-500 mb-2 uppercase tracking-wide">Executive Insight — Credit Risk</h3>
+        <div id="insight-kpi1" class="insight-box insight-green">Loading...</div>
+        <div class="grid grid-cols-2 gap-2" id="sub-kpi1"></div>
+        <div class="formula-toggle mt-4" onclick="toggleFormula('kpi1')">
+          <span class="ftoggle-arrow" id="ftarrow-kpi1">&#9654;</span> Technical Formulas
+        </div>
+        <div class="formula-section" id="fsec-kpi1">
+          <div class="space-y-2 mt-2">
+            <div class="formula">CoR (%) = (LLP / Avg Gross Loans) × 100</div>
+            <div class="formula">CoR Avoidance (%) = ((3.0 − CoR) / 3.0) × 100</div>
+            <div class="formula">NPL Yield Recovery (%) = Cash Recovered / Gross NPL × 100</div>
+            <div class="formula">Composite = 0.6 × CoR_Avoidance + 0.4 × NPL_Yield_Recovery</div>
+          </div>
+        </div>
+      </div>
+      <div class="p-5">
+        <h3 class="text-xs font-semibold text-slate-500 mb-2 uppercase tracking-wide">Composite Score — Last 30 Ticks</h3>
+        <div class="chart-wrap"><canvas id="chart-kpi1"></canvas></div>
+        <h3 class="text-xs font-semibold text-slate-500 mt-4 mb-2 uppercase tracking-wide">Active Alerts</h3>
+        <div id="alerts-kpi1" class="space-y-1.5 text-xs"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- KPI 2 Panel -->
+  <div id="panel-kpi2" class="hidden mb-3 bg-gray-900 border border-gray-800 rounded-xl overflow-hidden">
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-0">
+      <div class="p-5 border-r border-gray-800">
+        <h3 class="text-xs font-semibold text-slate-500 mb-2 uppercase tracking-wide">Executive Insight — Market / IRR Risk</h3>
+        <div id="insight-kpi2" class="insight-box insight-green">Loading...</div>
+        <div class="grid grid-cols-2 gap-2" id="sub-kpi2"></div>
+        <div class="formula-toggle mt-4" onclick="toggleFormula('kpi2')">
+          <span class="ftoggle-arrow" id="ftarrow-kpi2">&#9654;</span> Technical Formulas
+        </div>
+        <div class="formula-section" id="fsec-kpi2">
+          <div class="space-y-2 mt-2">
+            <div class="formula">NIS (%) = Lending Rate − Funding Rate</div>
+            <div class="formula">EL Rate (%) = PD × LGD × 100</div>
+            <div class="formula">RA-NISR (%) = ((NIS − EL Rate) / NIS) × 100</div>
+            <div class="formula">VaR₁d (99%) = σ_portfolio × 2.326</div>
+            <div class="formula">VaR / Tier1 (%) = VaR₁d_XAF / Tier1_Capital × 100</div>
+          </div>
+        </div>
+      </div>
+      <div class="p-5">
+        <h3 class="text-xs font-semibold text-slate-500 mb-2 uppercase tracking-wide">RA-NISR — Last 30 Ticks</h3>
+        <div class="chart-wrap"><canvas id="chart-kpi2"></canvas></div>
+        <h3 class="text-xs font-semibold text-slate-500 mt-4 mb-2 uppercase tracking-wide">Active Alerts</h3>
+        <div id="alerts-kpi2" class="space-y-1.5 text-xs"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- KPI 3 Panel -->
+  <div id="panel-kpi3" class="hidden mb-3 bg-gray-900 border border-gray-800 rounded-xl overflow-hidden">
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-0">
+      <div class="p-5 border-r border-gray-800">
+        <h3 class="text-xs font-semibold text-slate-500 mb-2 uppercase tracking-wide">Executive Insight — Operational / Revenue</h3>
+        <div id="insight-kpi3" class="insight-box insight-green">Loading...</div>
+        <div class="grid grid-cols-2 gap-2" id="sub-kpi3"></div>
+        <div class="formula-toggle mt-4" onclick="toggleFormula('kpi3')">
+          <span class="ftoggle-arrow" id="ftarrow-kpi3">&#9654;</span> Technical Formulas
+        </div>
+        <div class="formula-section" id="fsec-kpi3">
+          <div class="space-y-2 mt-2">
+            <div class="formula">NIR Scaling Factor (%) = (NIR / RWA) × 100</div>
+            <div class="formula">HHI = Σ(share_i²)</div>
+            <div class="formula">Diversity Index = 1 − HHI</div>
+          </div>
+        </div>
+      </div>
+      <div class="p-5">
+        <h3 class="text-xs font-semibold text-slate-500 mb-2 uppercase tracking-wide">NIR/RWA — Last 30 Ticks</h3>
+        <div class="chart-wrap"><canvas id="chart-kpi3"></canvas></div>
+        <h3 class="text-xs font-semibold text-slate-500 mt-4 mb-2 uppercase tracking-wide">Active Alerts</h3>
+        <div id="alerts-kpi3" class="space-y-1.5 text-xs"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- KPI 4 Panel -->
+  <div id="panel-kpi4" class="hidden mb-3 bg-gray-900 border border-gray-800 rounded-xl overflow-hidden">
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-0">
+      <div class="p-5 border-r border-gray-800">
+        <h3 class="text-xs font-semibold text-slate-500 mb-2 uppercase tracking-wide">Executive Insight — Liquidity Risk</h3>
+        <div id="insight-kpi4" class="insight-box insight-green">Loading...</div>
+        <div class="grid grid-cols-2 gap-2" id="sub-kpi4"></div>
+        <div class="formula-toggle mt-4" onclick="toggleFormula('kpi4')">
+          <span class="ftoggle-arrow" id="ftarrow-kpi4">&#9654;</span> Technical Formulas
+        </div>
+        <div class="formula-section" id="fsec-kpi4">
+          <div class="space-y-2 mt-2">
+            <div class="formula">LCR (%) = HQLA / Net Cash Outflows (30d) × 100</div>
+          </div>
+        </div>
+      </div>
+      <div class="p-5">
+        <h3 class="text-xs font-semibold text-slate-500 mb-2 uppercase tracking-wide">LCR — Last 30 Ticks</h3>
+        <div class="chart-wrap"><canvas id="chart-kpi4"></canvas></div>
+        <h3 class="text-xs font-semibold text-slate-500 mt-4 mb-2 uppercase tracking-wide">Active Alerts</h3>
+        <div id="alerts-kpi4" class="space-y-1.5 text-xs"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- KPI 5 Panel -->
+  <div id="panel-kpi5" class="hidden mb-3 bg-gray-900 border border-gray-800 rounded-xl overflow-hidden">
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-0">
+      <div class="p-5 border-r border-gray-800">
+        <h3 class="text-xs font-semibold text-slate-500 mb-2 uppercase tracking-wide">Executive Insight — Capital Adequacy</h3>
+        <div id="insight-kpi5" class="insight-box insight-green">Loading...</div>
+        <div class="grid grid-cols-2 gap-2" id="sub-kpi5"></div>
+        <div class="formula-toggle mt-4" onclick="toggleFormula('kpi5')">
+          <span class="ftoggle-arrow" id="ftarrow-kpi5">&#9654;</span> Technical Formulas
+        </div>
+        <div class="formula-section" id="fsec-kpi5">
+          <div class="space-y-2 mt-2">
+            <div class="formula">CAR Tier 1 (%) = Tier1 Capital / RWA × 100</div>
+            <div class="formula">CAR Total (%) = (Tier1 + Tier2) / RWA × 100</div>
+            <div class="formula">Tier2 = subordinated debt + general provisions (1.5–2.5% RWA)</div>
+          </div>
+        </div>
+      </div>
+      <div class="p-5">
+        <h3 class="text-xs font-semibold text-slate-500 mb-2 uppercase tracking-wide">Tier 1 CAR — Last 30 Ticks</h3>
+        <div class="chart-wrap"><canvas id="chart-kpi5"></canvas></div>
+        <h3 class="text-xs font-semibold text-slate-500 mt-4 mb-2 uppercase tracking-wide">Active Alerts</h3>
+        <div id="alerts-kpi5" class="space-y-1.5 text-xs"></div>
+      </div>
+    </div>
+  </div>
+
+</section>
+
+<!-- TAB B: REFERENCE -->
+<section id="section-reference" class="tab-section">
+  <div class="max-w-5xl mx-auto space-y-3">
+
+    <div class="bg-gray-900 border border-gray-800 rounded-xl overflow-hidden">
+      <button onclick="toggleAccordion('gloss')" class="w-full flex justify-between items-center px-5 py-4 text-left hover:bg-gray-800 transition-colors">
+        <span class="font-semibold text-slate-200">1 &mdash; Glossary of Terms</span>
+        <span id="arrow-gloss" class="text-slate-400 transition-transform">&#9660;</span>
+      </button>
+      <div id="body-gloss" class="accordion-body open">
+        <div class="px-5 pb-3">
+          <input id="gloss-search" type="text" placeholder="Search terms..."
+            class="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500 mb-3"
+            oninput="filterGlossary(this.value)"/>
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs ref-table" id="gloss-table">
+              <thead><tr><th class="text-left w-1/4">Term</th><th class="text-left w-1/2">Definition</th><th class="text-left w-1/4">Category</th></tr></thead>
+              <tbody id="gloss-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="bg-gray-900 border border-gray-800 rounded-xl overflow-hidden">
+      <button onclick="toggleAccordion('formulas')" class="w-full flex justify-between items-center px-5 py-4 text-left hover:bg-gray-800 transition-colors">
+        <span class="font-semibold text-slate-200">2 &mdash; Math &amp; Formulas</span>
+        <span id="arrow-formulas" class="text-slate-400 transition-transform rotate-180">&#9660;</span>
+      </button>
+      <div id="body-formulas" class="accordion-body">
+        <div class="px-5 pb-5 space-y-5" id="formula-blocks"></div>
+      </div>
+    </div>
+
+    <div class="bg-gray-900 border border-gray-800 rounded-xl overflow-hidden">
+      <button onclick="toggleAccordion('models')" class="w-full flex justify-between items-center px-5 py-4 text-left hover:bg-gray-800 transition-colors">
+        <span class="font-semibold text-slate-200">3 &mdash; Models &amp; Methodologies</span>
+        <span id="arrow-models" class="text-slate-400 transition-transform rotate-180">&#9660;</span>
+      </button>
+      <div id="body-models" class="accordion-body">
+        <div class="px-5 pb-5 grid grid-cols-1 md:grid-cols-2 gap-4 pt-2" id="model-cards"></div>
+      </div>
+    </div>
+
+    <div class="bg-gray-900 border border-gray-800 rounded-xl overflow-hidden">
+      <button onclick="toggleAccordion('regs')" class="w-full flex justify-between items-center px-5 py-4 text-left hover:bg-gray-800 transition-colors">
+        <span class="font-semibold text-slate-200">4 &mdash; Regulatory Thresholds</span>
+        <span id="arrow-regs" class="text-slate-400 transition-transform rotate-180">&#9660;</span>
+      </button>
+      <div id="body-regs" class="accordion-body">
+        <div class="px-5 pb-5 overflow-x-auto">
+          <table class="w-full text-xs ref-table mt-2">
+            <thead><tr><th class="text-left">Metric</th><th class="text-left">COBAC Minimum</th><th class="text-left">Basel III Standard</th><th class="text-left">Afriland Baseline</th><th class="text-left">Status Color Logic</th></tr></thead>
+            <tbody>
+              <tr><td class="font-semibold text-slate-300">LCR</td><td class="text-emerald-400">80%</td><td>100%</td><td>~95%</td><td><span class="badge badge-red">RED</span> &lt;80% &nbsp;<span class="badge badge-orange">ORANGE</span> 80–100% &nbsp;<span class="badge badge-green">GREEN</span> ≥100%</td></tr>
+              <tr><td class="font-semibold text-slate-300">Tier 1 CAR</td><td class="text-emerald-400">8%</td><td>8.5%</td><td>~14%</td><td><span class="badge badge-red">RED</span> &lt;8% &nbsp;<span class="badge badge-orange">ORANGE</span> 8–10% &nbsp;<span class="badge badge-green">GREEN</span> ≥10%</td></tr>
+              <tr><td class="font-semibold text-slate-300">Total CAR</td><td class="text-emerald-400">11.5%</td><td>10.5%</td><td>~16%</td><td><span class="badge badge-orange">ORANGE</span> &lt;11.5% &nbsp;<span class="badge badge-green">GREEN</span> ≥11.5%</td></tr>
+              <tr><td class="font-semibold text-slate-300">CoR</td><td>—</td><td>—</td><td>3.0%</td><td><span class="badge badge-red">RED</span> &gt;3.5% &nbsp;<span class="badge badge-orange">ORANGE</span> 2.5–3.5%</td></tr>
+              <tr><td class="font-semibold text-slate-300">VaR / Tier 1</td><td>—</td><td>5%</td><td>~2%</td><td><span class="badge badge-red">RED</span> &gt;5% &nbsp;<span class="badge badge-orange">ORANGE</span> 3–5%</td></tr>
+              <tr><td class="font-semibold text-slate-300">NPL Ratio</td><td>—</td><td>—</td><td>10%</td><td><span class="badge badge-red">RED</span> &gt;15% &nbsp;<span class="badge badge-orange">ORANGE</span> 10–15%</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+</main>
+
+<script>
+// ── Constants ─────────────────────────────────────────────────────────────────
+const STATUS_COLOR = { green: '#10b981', orange: '#f59e0b', red: '#ef4444' };
+const KPI_IDS = ['kpi1','kpi2','kpi3','kpi4','kpi5'];
+const POLL_MS = 30000;
+const CHART_POINTS = 30;
+
+// Progress bar config: {min, max, threshold, thresholdPct (position on bar)}
+const KPI_PROGRESS = {
+  kpi1: { min:-30, max:30,  threshold:0   },
+  kpi2: { min:0,   max:100, threshold:60  },
+  kpi3: { min:0,   max:10,  threshold:1.0 },
+  kpi4: { min:60,  max:140, threshold:80  },
+  kpi5: { min:0,   max:25,  threshold:8   },
+};
+
+// Sub-metric colour thresholds: [red_range, orange_range, direction]
+// direction 'low'=lower is better, 'high'=higher is better
+const SUB_THRESHOLDS = {
+  cor:                    { lo:[3.5,Infinity], or:[3.0,3.5],   dir:'low'  },
+  cor_avoidance:          { lo:[-Infinity,0],  or:[0,5],       dir:'high' },
+  npl_yield_recovery:     { lo:[-Infinity,10], or:[10,15],     dir:'high' },
+  composite:              { lo:[-Infinity,0],  or:[0,10],      dir:'high' },
+  npl_ratio_pct:          { lo:[15,Infinity],  or:[10,15],     dir:'low'  },
+  ra_nisr_pct:            { lo:[-Infinity,40], or:[40,60],     dir:'high' },
+  el_rate_pct:            { lo:[8,Infinity],   or:[5,8],       dir:'low'  },
+  var_as_pct_tier1:       { lo:[5,Infinity],   or:[3,5],       dir:'low'  },
+  nir_scaling_factor_pct: { lo:[-Infinity,.5], or:[.5,1.0],    dir:'high' },
+  hhi_concentration:      { lo:[.60,Infinity], or:[.40,.60],   dir:'low'  },
+  lcr_pct:                { lo:[-Infinity,80], or:[80,100],    dir:'high' },
+  car_tier1_pct:          { lo:[-Infinity,8],  or:[8,10],      dir:'high' },
+  car_total_pct:          { lo:[-Infinity,11.5],or:[11.5,13],  dir:'high' },
+};
+
+// Stress management actions
+const STRESS_ACTIONS = {
+  npl_spike:        'NPL Spike active — Credit Risk & Provisioning teams to review collateral coverage and tighten underwriting criteria immediately.',
+  liquidity_crunch: 'Liquidity Crunch active — Treasury to activate contingency funding plan and review the HQLA liquidation waterfall.',
+  rate_shock:       'Rate Shock active — ALM Committee review required; assess repricing gap and net interest margin impact across the loan/deposit mix.',
+  capital_erosion:  'Capital Erosion active — Capital Planning team to review RWA drivers; consider selective deleveraging to protect the COBAC CAR floor.',
+  revenue_shock:    'Revenue Shock active — CFO review of NIR streams required; assess fee schedule and mobile banking revenue pipeline.',
+};
+
+// ── State ─────────────────────────────────────────────────────────────────────
+const prevValues = {};
+const charts = {};
+const alertLogs = { kpi1:[], kpi2:[], kpi3:[], kpi4:[], kpi5:[] };
+let openPanel = 'kpi1';
+
+// ── Clock ─────────────────────────────────────────────────────────────────────
+function updateClock() { document.getElementById('clock').textContent = new Date().toTimeString().slice(0,8); }
+setInterval(updateClock, 1000); updateClock();
+
+// ── Tabs ──────────────────────────────────────────────────────────────────────
+function switchTab(name) {
+  document.querySelectorAll('.tab-section').forEach(s => s.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => { b.classList.remove('bg-gray-700','text-white'); b.classList.add('bg-gray-800','text-slate-400'); });
+  document.getElementById('section-'+name).classList.add('active');
+  const btn = document.getElementById('tab-'+name);
+  btn.classList.add('bg-gray-700','text-white'); btn.classList.remove('bg-gray-800','text-slate-400');
+}
+
+// ── Accordion ─────────────────────────────────────────────────────────────────
+const openAccordions = new Set(['gloss']);
+function toggleAccordion(id) {
+  const body = document.getElementById('body-'+id), arrow = document.getElementById('arrow-'+id);
+  if (openAccordions.has(id)) { openAccordions.delete(id); body.classList.remove('open'); arrow.style.transform='rotate(180deg)'; }
+  else {
+    openAccordions.forEach(o => { document.getElementById('body-'+o).classList.remove('open'); document.getElementById('arrow-'+o).style.transform='rotate(180deg)'; });
+    openAccordions.clear(); openAccordions.add(id); body.classList.add('open'); arrow.style.transform='rotate(0deg)';
+  }
+}
+
+// ── Formula collapsible ───────────────────────────────────────────────────────
+function toggleFormula(kpiId) {
+  const sec = document.getElementById('fsec-'+kpiId), arr = document.getElementById('ftarrow-'+kpiId);
+  const open = sec.classList.toggle('open');
+  arr.style.transform = open ? 'rotate(90deg)' : 'rotate(0deg)';
+}
+
+// ── Panel toggle ──────────────────────────────────────────────────────────────
+function togglePanel(kpiId) {
+  const panel = document.getElementById('panel-'+kpiId);
+  if (openPanel === kpiId) {
+    panel.classList.add('hidden'); document.getElementById('card-'+kpiId).classList.remove('card-active'); openPanel = null;
+  } else {
+    if (openPanel) { document.getElementById('panel-'+openPanel).classList.add('hidden'); document.getElementById('card-'+openPanel).classList.remove('card-active'); }
+    panel.classList.remove('hidden'); document.getElementById('card-'+kpiId).classList.add('card-active');
+    openPanel = kpiId;
+    if (!charts[kpiId]) initChart(kpiId);
+    refreshHistory(kpiId);
+  }
+}
+
+// ── Chart init ────────────────────────────────────────────────────────────────
+function initChart(kpiId) {
+  const ctx = document.getElementById('chart-'+kpiId).getContext('2d');
+  const thresholds = {
+    kpi1: { value:0,   label:'Breakeven (0%)',       color:'#f59e0b' },
+    kpi2: { value:60,  label:'Target (60%)',          color:'#f59e0b' },
+    kpi3: { value:1.0, label:'NIR/RWA floor (1.0%)',  color:'#f59e0b' },
+    kpi4: [{ value:80, label:'COBAC floor (80%)', color:'#ef4444' }, { value:100, label:'Basel III (100%)', color:'#f59e0b' }],
+    kpi5: { value:8,   label:'COBAC min (8%)',         color:'#ef4444' },
+  };
+  const thresh = thresholds[kpiId];
+  const annotations = [];
+  if (thresh) {
+    (Array.isArray(thresh) ? thresh : [thresh]).forEach(t => {
+      annotations.push({ type:'line', yMin:t.value, yMax:t.value, borderColor:t.color||'#f59e0b',
+        borderWidth:1.5, borderDash:[4,4],
+        label:{ content:t.label, display:true, color:'#94a3b8', font:{size:9}, position:'end' } });
+    });
+  }
+  charts[kpiId] = new Chart(ctx, {
+    type:'line',
+    data:{ labels:[], datasets:[{ label:kpiId.toUpperCase(), data:[], borderColor:'#10b981',
+      backgroundColor:'rgba(16,185,129,0.07)', borderWidth:2, pointRadius:0, tension:0.35, fill:true }] },
+    options:{
+      responsive:true, maintainAspectRatio:false, animation:{ duration:400 },
+      plugins:{ legend:{ display:false }, tooltip:{ callbacks:{ label:c=>`${c.parsed.y.toFixed(2)}%` } } },
+      scales:{ x:{ display:false }, y:{ grid:{ color:'rgba(255,255,255,0.05)' }, ticks:{ color:'#94a3b8', font:{size:10}, callback:v=>v.toFixed(1)+'%' } } }
+    }
+  });
+}
+
+// ── Fetch history ─────────────────────────────────────────────────────────────
+async function refreshHistory(kpiId) {
+  try {
+    const r = await fetch('/api/history/'+kpiId), data = await r.json();
+    const pts = data.slice(-CHART_POINTS), chart = charts[kpiId];
+    if (!chart) return;
+    chart.data.labels = pts.map(p => new Date(p.timestamp*1000).toTimeString().slice(0,5));
+    chart.data.datasets[0].data = pts.map(p => p.value);
+    const status = document.getElementById('badge-'+kpiId).dataset.status || 'green';
+    chart.data.datasets[0].borderColor = STATUS_COLOR[status];
+    chart.data.datasets[0].backgroundColor = STATUS_COLOR[status]+'14';
+    chart.update();
+  } catch(e) { console.error('history fetch',e); }
+}
+
+// ── Animate value ─────────────────────────────────────────────────────────────
+function animateValue(el, from, to, dur=600) {
+  const s = performance.now();
+  (function step(now) {
+    const t = Math.min((now-s)/dur,1), e = t<.5?2*t*t:-1+(4-2*t)*t;
+    el.textContent = (from+(to-from)*e).toFixed(2)+'%';
+    if(t<1) requestAnimationFrame(step); else el.textContent=to.toFixed(2)+'%';
+  })(s);
+}
+
+// ── Sub-metric colour ─────────────────────────────────────────────────────────
+function subMetricColor(key, val) {
+  const t = SUB_THRESHOLDS[key]; if (!t) return '';
+  if (val >= t.lo[0] && val <= t.lo[1]) return 'val-red';
+  if (val >= t.or[0] && val <= t.or[1]) return 'val-orange';
+  return 'val-green';
+}
+
+// ── Sub-metrics renderer ──────────────────────────────────────────────────────
+// [label, unit, tooltip]
+const SUB_LABELS = {
+  cor:                    ['CoR',             '%',     'Cost of Risk: annual loan loss charge as a % of the loan book. The CEMAC peer average is 3.0% — above this signals rising credit stress.'],
+  cor_avoidance:          ['CoR Avoidance',   '%',     'How much better (positive) or worse (negative) our CoR is versus the 3.0% peer baseline. A positive figure means we are absorbing fewer losses than peers.'],
+  npl_yield_recovery:     ['NPL Yield Rec.',  '%',     'Of every franc owed by non-performing borrowers, this is the share we actually collect back in cash. Higher is better; below 15% is a concern.'],
+  composite:              ['Composite Score', '%',     'Weighted KPI score: 60% CoR Avoidance + 40% NPL Yield Recovery. Summarises overall credit risk management performance in one number.'],
+  gross_loans_xaf_b:      ['Gross Loans',     'XAF B', 'Total outstanding loans to customers before deducting any provisions. Represents the full credit exposure of the bank.'],
+  gross_npl_xaf_b:        ['Gross NPL',       'XAF B', 'Loans where repayment is 90+ days overdue — the total stock of bad debt on the books.'],
+  llp_xaf_b:              ['LLP',             'XAF B', 'Loan Loss Provision: the amount charged to income this period to cover expected credit losses. A higher figure protects the balance sheet but reduces reported profit.'],
+  cash_recovered_xaf_b:   ['Cash Recovered',  'XAF B', 'Cash actually collected from non-performing borrowers this period, through repayments, collateral sales, or debt restructuring.'],
+  npl_ratio_pct:          ['NPL Ratio',       '%',     'Non-performing loans as a share of total loans. Afriland baseline: 8-12%. Above 15% triggers a red alert.'],
+  nis_pct:                ['NIS',             '%',     'Net Interest Spread: the gap between what we charge borrowers (lending rate) and what we pay depositors. This is the gross profit margin on lending before costs.'],
+  el_rate_pct:            ['EL Rate',         '%',     'Expected Loss Rate (PD x LGD): the portion of the spread statistically consumed by defaults each year. It is the invisible cost of credit risk in the margin.'],
+  ra_nisr_pct:            ['RA-NISR',         '%',     'Risk-Adjusted Net Interest Spread Ratio: what fraction of the gross spread survives after expected credit losses. 100% = zero credit cost; below 60% is a concern.'],
+  pd_pct:                 ['PD',              '%',     'Probability of Default: the estimated chance that an average borrower in our portfolio fails to repay within the next 12 months.'],
+  lgd_pct:                ['LGD',             '%',     'Loss Given Default: if a borrower defaults, the share of the outstanding loan we expect not to recover. Fixed at 45% per Basel II supervisory rules.'],
+  var_1d_xaf_b:           ['VaR 1d',          'XAF B', 'Value at Risk (1-day, 99%): the maximum loss we would expect on a single day in 99 out of 100 trading days, based on current portfolio volatility.'],
+  var_as_pct_tier1:       ['VaR / Tier1',     '%',     'Daily VaR expressed as a share of our Tier 1 capital buffer. Above 5% is a red flag — tail-risk is large relative to our loss-absorbing capital.'],
+  lending_rate_pct:       ['Lending Rate',    '%',     'Weighted average interest rate charged across all outstanding loans. Reflects loan mix and pricing power in the CEMAC market.'],
+  funding_rate_pct:       ['Funding Rate',    '%',     'Weighted average cost of deposits and borrowings that fund the loan book. Lower is better as it widens the net interest spread.'],
+  nir_scaling_factor_pct: ['NIR/RWA',         '%',     'Non-Interest Revenue per unit of risk taken (NIR / Risk-Weighted Assets). A higher figure means the bank generates more fee income for the same level of risk.'],
+  nir_diversity_index:    ['Diversity Index', '',      'Revenue diversity score (1 - HHI): closer to 1.0 means income is evenly spread across all four streams. A well-diversified bank is less vulnerable to any single revenue shock.'],
+  hhi_concentration:      ['HHI (Conc.)',     '',      'Herfindahl-Hirschman Index: closer to 0 is healthy (diversified); above 0.40 signals dangerous over-reliance on one revenue source.'],
+  nir_total_xaf_b:        ['Total NIR',       'XAF B', 'Total non-interest income this period across all four streams: service fees, FX commissions, mobile money, and trade finance.'],
+  rwa_xaf_b:              ['RWA',             'XAF B', 'Risk-Weighted Assets: total assets adjusted for their risk level. Used as the denominator for capital and efficiency ratios.'],
+  fee_income_xaf_b:       ['Fee Income',      'XAF B', 'Revenue from account service charges, transaction fees, and banking commissions. Typically the most stable NIR stream.'],
+  fx_commissions_xaf_b:   ['FX Commissions',  'XAF B', 'Revenue from foreign exchange transactions and cross-border payment services in the CEMAC zone.'],
+  mobile_money_xaf_b:     ['Mobile Money',    'XAF B', 'Revenue from MTN Mobile Money and Orange Money agent banking partnerships, including float management and transaction fees.'],
+  trade_finance_xaf_b:    ['Trade Finance',   'XAF B', 'Revenue from letters of credit, bank guarantees, and trade settlement services for import/export clients.'],
+  lcr_pct:                ['LCR',             '%',     'Liquidity Coverage Ratio: liquid assets divided by stressed 30-day cash outflows. COBAC floor is 80% — falling below triggers regulatory intervention.'],
+  hqla_xaf_b:             ['HQLA',            'XAF B', 'High-Quality Liquid Assets: BEAC reserves, CEMAC sovereign bonds, and top-tier interbank deposits that can be sold instantly in a crisis.'],
+  net_cash_out_xaf_b:     ['Net Cash Out',    'XAF B', 'Estimated net cash the bank must pay out over the next 30 days under a stress scenario — the denominator of the LCR.'],
+  cobac_floor_pct:        ['COBAC Floor',     '%',     'COBAC regulatory minimum for LCR (80%). Breaching it triggers supervisory action by COBAC.'],
+  basel3_standard_pct:    ['Basel III Std',   '%',     'The international Basel III standard for LCR (100%). CEMAC applies a transitional 80% floor, but 100% is the global best practice.'],
+  car_tier1_pct:          ['CAR Tier 1',      '%',     'Tier 1 Capital Adequacy Ratio: core shareholder equity as a % of risk-weighted assets. COBAC minimum is 8%.'],
+  car_total_pct:          ['CAR Total',       '%',     'Total Capital Adequacy Ratio including Tier 1 and Tier 2 capital. COBAC minimum is 11.5% (includes the 2.5% conservation buffer).'],
+  tier1_xaf_b:            ['Tier 1 Capital',  'XAF B', 'Core loss-absorbing capital: common equity, retained earnings, and disclosed reserves. The highest-quality layer of the capital stack.'],
+  tier2_xaf_b:            ['Tier 2 Capital',  'XAF B', 'Supplementary capital: subordinated debt and general loan provisions. Lower quality than Tier 1 but still absorbs losses.'],
+  cobac_tier1_min:        ['COBAC T1 Min',    '%',     'COBAC minimum Tier 1 CAR (8%). Falling below this constitutes a regulatory breach requiring immediate corrective action.'],
+  cobac_total_min:        ['COBAC Total Min', '%',     'COBAC minimum Total CAR (11.5%), including the 2.5% capital conservation buffer from the COBAC 2023 circular.'],
+};
+
+function renderSubMetrics(kpiId, sub) {
+  const container = document.getElementById('sub-'+kpiId);
+  if (!container) return;
+  container.innerHTML = '';
+  Object.entries(sub).forEach(([key, val]) => {
+    const info = SUB_LABELS[key]; if (!info) return;
+    const [label, unit, tip] = info;
+    const display = unit==='%' ? val.toFixed(2)+'%' : unit==='XAF B' ? 'XAF '+val.toFixed(1)+' B' : typeof val==='number' ? val.toFixed(4) : val;
+    const colorClass = subMetricColor(key, val);
+    const tipHtml = tip ? `<span class="tip-wrap ml-1">
+      <svg xmlns="http://www.w3.org/2000/svg" class="w-3 h-3 text-slate-500 hover:text-indigo-400 transition-colors" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M12 2a10 10 0 100 20A10 10 0 0012 2z"/>
+      </svg><span class="tip-box">${tip}</span></span>` : '';
+    const div = document.createElement('div');
+    div.className = 'bg-gray-800 rounded-lg p-2.5';
+    div.innerHTML = `<div class="flex items-center text-slate-400 text-[10px] uppercase tracking-wide mb-0.5"><span>${label}</span>${tipHtml}</div>
+      <div class="text-sm font-semibold ${colorClass||'text-slate-100'}">${display}</div>`;
+    container.appendChild(div);
+  });
+}
+
+// ── Alert log ─────────────────────────────────────────────────────────────────
+function appendAlert(kpiId, alerts) {
+  if (!alerts || alerts.length===0) return;
+  const log = alertLogs[kpiId], ts = new Date().toTimeString().slice(0,8);
+  alerts.forEach(a => log.unshift({ ts, ...a }));
+  while (log.length>3) log.pop();
+  const container = document.getElementById('alerts-'+kpiId); if (!container) return;
+  if (log.length===0) { container.innerHTML='<div class="text-slate-500 text-xs">No active alerts.</div>'; return; }
+  container.innerHTML = log.map(a => `
+    <div class="flex items-start gap-2 p-2.5 rounded-lg bg-gray-800 border border-gray-700">
+      <span class="badge badge-${a.severity} mt-0.5 shrink-0">${a.severity.toUpperCase()}</span>
+      <div><div class="text-slate-200 font-medium">${a.msg}</div><div class="text-slate-500 text-[10px] mt-0.5">${a.ts}</div></div>
+    </div>`).join('');
+}
+
+// ── Executive insight generator ───────────────────────────────────────────────
+function getInsight(kpiId, kpi) {
+  const s = kpi.sub_metrics, st = kpi.status;
+  if (kpiId==='kpi1') {
+    const cor=s.cor, ca=s.cor_avoidance, ny=s.npl_yield_recovery;
+    if (st==='red')    return `Cost of Risk has risen to ${cor.toFixed(2)}%, breaching the CEMAC peer threshold of 3.5%. Loan loss charges are elevated — the provisioning strategy and underwriting standards require immediate review.`;
+    if (st==='orange') return `Cost of Risk at ${cor.toFixed(2)}% has moved above the 3.0% peer baseline. CoR Avoidance is ${ca.toFixed(1)}pp — we are currently absorbing more credit losses than peer banks. NPL recovery stands at ${ny.toFixed(1)}%.`;
+    return `Credit risk management is performing well. Our Cost of Risk (${cor.toFixed(2)}%) is below the 3.0% CEMAC peer average, generating a ${ca.toFixed(1)}pp avoidance advantage. NPL cash recovery rate is ${ny.toFixed(1)}%.`;
+  }
+  if (kpiId==='kpi2') {
+    const nis=s.nis_pct, ra=s.ra_nisr_pct, var_t=s.var_as_pct_tier1;
+    if (st==='red')    return `The interest margin is critically compressed: only ${ra.toFixed(1)}% of the gross spread (${nis.toFixed(2)}pp) survives expected credit losses. Profitability on the loan book is at risk. VaR stands at ${var_t.toFixed(2)}% of Tier 1 capital.`;
+    if (st==='orange') return `The risk-adjusted spread has tightened to ${ra.toFixed(1)}% — below the 60% efficiency target. For every 100 francs of gross interest margin, approximately ${(100-ra).toFixed(0)} francs are consumed by expected credit costs.`;
+    return `Interest margins are healthy. ${ra.toFixed(1)}% of the ${nis.toFixed(2)}pp gross spread survives after expected credit losses, above the 60% benchmark. Daily VaR represents only ${var_t.toFixed(2)}% of Tier 1 capital.`;
+  }
+  if (kpiId==='kpi3') {
+    const nir=s.nir_total_xaf_b, sf=s.nir_scaling_factor_pct, hhi=s.hhi_concentration;
+    if (st==='red')    return `Non-interest revenue is heavily concentrated (HHI: ${hhi.toFixed(2)}). A disruption to the dominant stream would directly threaten the XAF ${nir.toFixed(1)}B annual NIR base. Revenue diversification is urgent.`;
+    if (st==='orange') return `NIR efficiency (${sf.toFixed(2)}% of RWA) or revenue concentration (HHI: ${hhi.toFixed(2)}) requires attention. The bank generates XAF ${nir.toFixed(1)}B in non-interest income but stream diversification could be improved.`;
+    return `Non-interest revenue is well-positioned at XAF ${nir.toFixed(1)}B (${sf.toFixed(2)}% of RWA). Income is diversified across fee, FX, mobile money, and trade finance streams (HHI: ${hhi.toFixed(2)} — healthy level).`;
+  }
+  if (kpiId==='kpi4') {
+    const lcr=s.lcr_pct, hqla=s.hqla_xaf_b, out=s.net_cash_out_xaf_b;
+    if (st==='red')    return `CRITICAL: LCR has fallen to ${lcr.toFixed(1)}%, breaching the COBAC regulatory floor of 80%. The bank holds XAF ${hqla.toFixed(1)}B in liquid assets against XAF ${out.toFixed(1)}B in 30-day outflows. Regulatory action may follow.`;
+    if (st==='orange') return `LCR is ${lcr.toFixed(1)}% — above the COBAC floor (80%) but below the Basel III standard (100%). Liquidity buffer is adequate for regulatory purposes but monitoring is recommended.`;
+    return `Liquidity position is strong. LCR of ${lcr.toFixed(1)}% comfortably exceeds both the COBAC floor (80%) and Basel III standard (100%). The bank holds XAF ${hqla.toFixed(1)}B in high-quality liquid assets.`;
+  }
+  if (kpiId==='kpi5') {
+    const t1=s.car_tier1_pct, tot=s.car_total_pct, t1b=s.tier1_xaf_b;
+    if (st==='red')    return `CRITICAL: Tier 1 CAR has fallen to ${t1.toFixed(2)}%, breaching the COBAC minimum of 8%. With XAF ${t1b.toFixed(1)}B in core capital, immediate capital preservation measures and COBAC notification are required.`;
+    if (st==='orange') return `Total CAR (${tot.toFixed(2)}%) is below the COBAC conservation buffer minimum (11.5%). Tier 1 at ${t1.toFixed(2)}% remains above the hard floor. Capital planning should be reviewed.`;
+    return `Capital position is solid. Tier 1 CAR of ${t1.toFixed(2)}% and Total CAR of ${tot.toFixed(2)}% both exceed COBAC minimums (8% and 11.5% respectively), providing a comfortable regulatory buffer.`;
+  }
+  return '';
+}
+
+// ── Trend ─────────────────────────────────────────────────────────────────────
+function trendArrow(kpiId, v) { const p=prevValues[kpiId]; if(p===undefined) return '→'; const d=v-p; return Math.abs(d)<0.001?'→':d>0?'↑':'↓'; }
+function trendColor(a) { return a==='↑'?'text-emerald-400':a==='↓'?'text-red-400':'text-slate-400'; }
+
+// ── Main poll ─────────────────────────────────────────────────────────────────
+async function fetchMetrics() {
+  let data;
+  try { const r=await fetch('/api/metrics'); if(!r.ok) return; data=await r.json(); }
+  catch(e) { console.error('metrics fetch',e); return; }
+
+  // Stress banner + top-bar indicator
+  const stressEl=document.getElementById('stress-indicator'), stressLbl=document.getElementById('stress-label');
+  const banner=document.getElementById('stress-banner'), bannerTxt=document.getElementById('stress-action-text');
+  if (data.stress_active) {
+    const label = data.stress_type.replace(/_/g,' ').replace(/\b\w/g,c=>c.toUpperCase());
+    stressEl.classList.remove('hidden'); stressLbl.textContent = label;
+    banner.classList.add('show');
+    bannerTxt.textContent = STRESS_ACTIONS[data.stress_type] || label+' stress event active — management review recommended.';
+  } else {
+    stressEl.classList.add('hidden'); banner.classList.remove('show');
+  }
+
+  // Exec status strip
+  let green=0, orange=0, red=0;
+  KPI_IDS.forEach(id => { const s=data.kpis[id].status; if(s==='green')green++; else if(s==='orange')orange++; else red++; });
+  document.getElementById('exec-green').querySelector('span:last-child').textContent  = green  + ' GREEN';
+  document.getElementById('exec-orange').querySelector('span:last-child').textContent = orange + ' ORANGE';
+  document.getElementById('exec-red').querySelector('span:last-child').textContent    = red    + ' RED';
+  const worstKpi = red>0 ? KPI_IDS.find(id=>data.kpis[id].status==='red') : orange>0 ? KPI_IDS.find(id=>data.kpis[id].status==='orange') : null;
+  if (worstKpi && data.kpis[worstKpi].alerts.length>0) {
+    document.getElementById('exec-summary').textContent = '⚠ '+data.kpis[worstKpi].alerts[0].msg;
+  } else if (red===0 && orange===0) {
+    document.getElementById('exec-summary').textContent = 'All KPIs within regulatory bounds.';
+  } else {
+    document.getElementById('exec-summary').textContent = '';
+  }
+
+  KPI_IDS.forEach(kpiId => {
+    const kpi=data.kpis[kpiId];
+    const valEl=document.getElementById('val-'+kpiId), badgeEl=document.getElementById('badge-'+kpiId);
+    const trendEl=document.getElementById('trend-'+kpiId), cardEl=document.getElementById('card-'+kpiId);
+    const dotEl=document.getElementById('alert-dot-'+kpiId);
+
+    // Value animation
+    const arrow=trendArrow(kpiId, kpi.value), from=prevValues[kpiId]??kpi.value;
+    animateValue(valEl, from, kpi.value); prevValues[kpiId]=kpi.value;
+
+    // Badge + trend
+    badgeEl.textContent=kpi.status.toUpperCase(); badgeEl.className='badge badge-'+kpi.status; badgeEl.dataset.status=kpi.status;
+    trendEl.textContent=arrow; trendEl.className='text-lg '+trendColor(arrow);
+
+    // Card border + glow
+    cardEl.classList.remove('status-green','status-orange','status-red','stress-glow');
+    cardEl.classList.add('status-'+kpi.status);
+    if (kpi.stress_active) cardEl.classList.add('stress-glow');
+
+    // Flash
+    cardEl.classList.add('flash'); setTimeout(()=>cardEl.classList.remove('flash'),700);
+
+    // Alert dot
+    const alertCount = kpi.alerts ? kpi.alerts.length : 0;
+    if (alertCount>0) { dotEl.classList.remove('hidden'); dotEl.textContent='● '+alertCount+' alert'+(alertCount>1?'s':''); }
+    else dotEl.classList.add('hidden');
+
+    // Progress bar
+    const pc = KPI_PROGRESS[kpiId];
+    const fillPct = Math.max(0, Math.min(100, ((kpi.value-pc.min)/(pc.max-pc.min))*100));
+    const markPct = Math.max(0, Math.min(100, ((pc.threshold-pc.min)/(pc.max-pc.min))*100));
+    const barEl=document.getElementById('bar-'+kpiId), markEl=document.getElementById('mark-'+kpiId);
+    barEl.style.width = fillPct+'%';
+    barEl.style.background = STATUS_COLOR[kpi.status];
+    markEl.style.left = markPct+'%';
+    const delta=(kpi.value-pc.threshold).toFixed(2);
+    const sign=delta>0?'+':'';
+    document.getElementById('delta-'+kpiId).textContent = sign+delta+'pp';
+
+    // Sub-metrics + insight + alerts
+    renderSubMetrics(kpiId, kpi.sub_metrics);
+    const insightEl=document.getElementById('insight-'+kpiId);
+    if (insightEl) { insightEl.textContent=getInsight(kpiId,kpi); insightEl.className='insight-box insight-'+kpi.status; }
+    appendAlert(kpiId, kpi.alerts);
+
+    // Refresh chart
+    if (openPanel===kpiId) refreshHistory(kpiId);
+  });
+}
+
+fetchMetrics();
+setInterval(fetchMetrics, POLL_MS);
+
+// Open KPI 1 by default
+initChart('kpi1'); refreshHistory('kpi1');
+document.getElementById('card-kpi1').classList.add('card-active');
+
+// ════════════════ REFERENCE DATA ════════════════════════════════════════════
+const GLOSSARY = [
+  { term:'CoR (Cost of Risk)',          def:'Annual loan loss provisions as a percentage of average gross loans. Measures the expected credit cost of the loan portfolio.', cat:'Credit Risk' },
+  { term:'NPL (Non-Performing Loan)',   def:'A loan where the borrower has not made scheduled payments for 90+ days. Signals asset quality deterioration.', cat:'Credit Risk' },
+  { term:'LGD (Loss Given Default)',    def:'The fraction of exposure expected to be lost if a borrower defaults. Basel II supervisory value: 45% for unsecured retail.', cat:'Credit Risk' },
+  { term:'PD (Probability of Default)', def:'The likelihood that a borrower will default over a given horizon (typically 1 year). Key input for expected loss calculations.', cat:'Credit Risk' },
+  { term:'EAD (Exposure at Default)',   def:'The outstanding loan balance at the time of default, including undrawn commitments. Used to compute expected loss.', cat:'Credit Risk' },
+  { term:'EL (Expected Loss)',          def:'The average credit loss anticipated over a period: EL = PD × LGD × EAD. Covered by loan loss provisions and pricing margins.', cat:'Credit Risk' },
+  { term:'NIS (Net Interest Spread)',   def:'Difference between the average lending rate and the average funding rate. Represents gross margin before credit costs.', cat:'Market Risk' },
+  { term:'NII (Net Interest Income)',   def:'Total interest earned minus total interest paid. The primary revenue line for commercial banks.', cat:'Market Risk' },
+  { term:'RA-NISR',                     def:'Risk-Adjusted Net Interest Spread Ratio: the % of the gross NIS that survives expected credit losses. Measures true economic profitability of lending.', cat:'Market Risk' },
+  { term:'NIR (Non-Interest Revenue)',  def:'Revenue not derived from interest, including fees, FX commissions, mobile money, and trade finance income.', cat:'Operational Risk' },
+  { term:'NIR Scaling Factor',          def:'NIR expressed as a % of RWA. Benchmarks non-interest income efficiency against risk-weighted assets.', cat:'Operational Risk' },
+  { term:'RWA (Risk-Weighted Assets)',  def:'Assets weighted by their credit, market, and operational risk. The denominator for capital adequacy ratios under Basel II/III.', cat:'Capital' },
+  { term:'HQLA (High-Quality Liquid Assets)', def:'Assets easily convertible to cash without significant loss: BEAC reserves, sovereign CEMAC bonds, top-tier interbank deposits.', cat:'Liquidity' },
+  { term:'LCR (Liquidity Coverage Ratio)', def:'HQLA divided by net cash outflows over 30 days. Ensures a bank can survive a 30-day liquidity stress. COBAC floor: 80%.', cat:'Liquidity' },
+  { term:'NSFR (Net Stable Funding Ratio)', def:'Ratio of available stable funding to required stable funding over a 1-year horizon. Complements LCR for structural liquidity.', cat:'Liquidity' },
+  { term:'CAR (Capital Adequacy Ratio)', def:'Regulatory capital divided by RWA. COBAC requires Tier 1 ≥ 8% and Total CAR ≥ 11.5% (including conservation buffer).', cat:'Capital' },
+  { term:'Tier 1 Capital',             def:'Core bank capital: common equity + retained earnings + disclosed reserves. The highest-quality loss-absorbing layer.', cat:'Capital' },
+  { term:'Tier 2 Capital',             def:'Supplementary capital: subordinated debt and general provisions. Up to 2.5% of RWA in the CEMAC context.', cat:'Capital' },
+  { term:'VaR (Value at Risk)',        def:'Maximum potential loss over a time horizon at a given confidence level (here: 1-day, 99%). Parametric VaR uses σ × 2.326.', cat:'Market Risk' },
+  { term:'CVaR (Conditional VaR)',     def:'Expected loss given that losses exceed the VaR threshold. Also known as Expected Shortfall. More sensitive to tail risk than VaR.', cat:'Market Risk' },
+  { term:'BIA (Basic Indicator Approach)', def:'Basel II operational risk capital charge = 15% × 3-year average gross income. Simplest of the three Basel II OpRisk methods.', cat:'Operational Risk' },
+  { term:'IRB (Internal Ratings-Based)', def:'Advanced Basel II approach where banks use internal PD/LGD/EAD models to compute credit risk capital, subject to supervisory approval.', cat:'Credit Risk' },
+  { term:'Random Walk',               def:'Stochastic process where each step is independent. Used here as a mean-reverting random walk (Ornstein-Uhlenbeck) to simulate market variables.', cat:'Methodology' },
+  { term:'Stress Testing',            def:'Scenario analysis simulating adverse but plausible shocks (NPL spike, liquidity crunch, rate shock) to assess portfolio resilience.', cat:'Methodology' },
+  { term:'COBAC',                     def:'Commission Bancaire de l\'Afrique Centrale — the banking supervisor for the CEMAC zone. Sets prudential rules adapted from Basel frameworks.', cat:'Regulatory' },
+  { term:'BEAC',                      def:'Banque des États de l\'Afrique Centrale — the CEMAC central bank. Issues XAF (CFA franc), holds member-state reserves.', cat:'Regulatory' },
+  { term:'Basel III',                 def:'Global regulatory framework (2010–2023) strengthening bank capital, leverage, and liquidity requirements post-2008 financial crisis.', cat:'Regulatory' },
+  { term:'CEMAC',                     def:'Communauté Économique et Monétaire de l\'Afrique Centrale — 6-nation monetary union using XAF, supervised by COBAC and BEAC.', cat:'Regulatory' },
+  { term:'HHI (Herfindahl-Hirschman Index)', def:'Sum of squared market shares. For revenue: HHI = Σ(share_i²). High HHI signals concentration; diversity index = 1 − HHI.', cat:'Methodology' },
+  { term:'Capital Conservation Buffer', def:'2.5% of RWA extra capital above the minimum Tier 1 ratio, required by Basel III and adopted by COBAC 2023. Brings COBAC total CAR floor to 11.5%.', cat:'Capital' },
+  { term:'Loan Loss Provision',       def:'Amount set aside from income to cover expected credit losses on loans. Directly reduces reported profit but strengthens the balance sheet.', cat:'Credit Risk' },
+  { term:'NPL Yield Recovery',        def:'Cash actually recovered from NPL borrowers as a % of gross NPL balance. Measures workout effectiveness and collateral realisation.', cat:'Credit Risk' },
+  { term:'CoR Avoidance',             def:'The extent to which the current CoR is lower than the 3.0% CEMAC peer baseline. Positive values indicate above-peer risk management.', cat:'Credit Risk' },
+];
+
+function renderGlossary(filter='') {
+  const tbody=document.getElementById('gloss-body'), q=filter.toLowerCase();
+  const rows=GLOSSARY.filter(r=>r.term.toLowerCase().includes(q)||r.def.toLowerCase().includes(q)||r.cat.toLowerCase().includes(q));
+  tbody.innerHTML=rows.map(r=>`<tr><td class="text-indigo-300 font-semibold">${r.term}</td><td class="text-slate-300 leading-relaxed">${r.def}</td><td><span class="badge" style="background:rgba(99,102,241,.15);color:#a5b4fc">${r.cat}</span></td></tr>`).join('');
+}
+function filterGlossary(q) { renderGlossary(q); }
+renderGlossary();
+
+const FORMULAS = [
+  { name:'Expected Loss (EL)', formula:'EL = PD × LGD × EAD', vars:[['PD','Probability of Default','%','6–14%'],['LGD','Loss Given Default','%','45% (Basel II)'],['EAD','Exposure at Default','XAF B','≈ Gross Loans']], source:'Basel II — IRB Foundation Approach' },
+  { name:'Cost of Risk (CoR)', formula:'CoR (%) = (Loan_Loss_Provisions / Avg_Gross_Loans) × 100', vars:[['Loan_Loss_Provisions','Annual credit loss charge','XAF B','LLP_rate × Gross Loans'],['Avg_Gross_Loans','Average outstanding loans','XAF B','450–550 B']], source:'CEMAC Prudential Reporting Standard' },
+  { name:'CoR Avoidance', formula:'CoR_Avoidance (%) = ((3.0 − CoR_t) / 3.0) × 100', vars:[['3.0','Peer CEMAC baseline CoR','%','Fixed'],['CoR_t','Current period CoR','%','1–5%']], source:'Internal KPI — CEMAC peer benchmarking' },
+  { name:'NPL Yield Recovery', formula:'NPL_Yield_Recovery (%) = Cash_Recovered / Gross_NPL_Balance × 100', vars:[['Cash_Recovered','Cash collected from NPL borrowers','XAF B','NPL_Balance × Recovery Rate'],['Gross_NPL_Balance','Outstanding non-performing loans','XAF B','Gross Loans × NPL Ratio']], source:'COBAC Non-Performing Asset Reporting' },
+  { name:'Net Interest Spread (NIS)', formula:'NIS (%) = Avg_Lending_Rate − Avg_Funding_Rate', vars:[['Avg_Lending_Rate','Weighted avg loan yield','%','9.5–11.5%'],['Avg_Funding_Rate','Weighted avg cost of funds','%','3.5–4.5%']], source:'Basel II Pillar 1 — Market Risk Framework' },
+  { name:'EL Rate', formula:'EL_Rate (%) = PD × LGD × 100', vars:[['PD','Portfolio average PD','%','6–14%'],['LGD','Loss Given Default','%','45%']], source:'Basel II — IRB Foundation Approach' },
+  { name:'Risk-Adjusted NIS Ratio (RA-NISR)', formula:'RA_NISR (%) = ((NIS − EL_Rate) / NIS) × 100', vars:[['NIS','Net Interest Spread','%','5–8%'],['EL_Rate','Expected Loss Rate','%','2.7–6.3%']], source:'Internal KPI — Basel II IRB adaptation' },
+  { name:'Parametric VaR (1-day, 99%)', formula:'VaR_1d = σ_portfolio × 2.326', vars:[['σ_portfolio','Daily return volatility','%','0.10–0.60%'],['2.326','Z-score for 99% confidence','—','Fixed'],['VaR_1d_XAF','Absolute VaR','XAF B','σ × 2.326 × Exposure']], source:'Basel II — Market Risk Amendment; RiskMetrics' },
+  { name:'NIR Scaling Factor', formula:'NIR_Scaling_Factor (%) = (NIR / RWA) × 100', vars:[['NIR','Annual non-interest revenue','XAF B','18–25 B'],['RWA','Risk-weighted assets','XAF B','380–420 B']], source:'Internal KPI — CEMAC bank efficiency benchmarking' },
+  { name:'HHI & Diversity Index', formula:'HHI = Σ(share_i²)    Diversity_Index = 1 − HHI', vars:[['share_i','NIR stream i as % of total NIR','—','Sums to 1'],['HHI','Concentration index','—','0 (diverse) to 1 (monopoly)'],['Diversity_Index','1 − HHI; higher = more diversified','—','0.60–0.85 healthy']], source:'Herfindahl-Hirschman Index — US DoJ Industrial Organization' },
+  { name:'Liquidity Coverage Ratio (LCR)', formula:'LCR (%) = HQLA / Net_Cash_Outflows_30d × 100', vars:[['HQLA','High-Quality Liquid Assets','XAF B','80–110 B'],['Net_Cash_Outflows','30-day stressed net outflows','XAF B','85–95 B']], source:'Basel III — LCR Standard (2013); COBAC Circular No. 01/GR/2014' },
+  { name:'CAR Tier 1', formula:'CAR_Tier1 (%) = Tier1_Capital / RWA × 100', vars:[['Tier1_Capital','Core equity capital','XAF B','55–65 B'],['RWA','Risk-weighted assets','XAF B','380–420 B']], source:'Basel III Pillar 1; COBAC Regulation R-2009/02' },
+  { name:'CAR Total', formula:'CAR_Total (%) = (Tier1 + Tier2) / RWA × 100', vars:[['Tier1','Core equity capital','XAF B','55–65 B'],['Tier2','Subordinated debt + provisions','XAF B','1.5–2.5% of RWA'],['RWA','Risk-weighted assets','XAF B','380–420 B']], source:'Basel III; COBAC 2023 Capital Conservation Buffer circular' },
+  { name:'Basic Indicator Approach (OpRisk)', formula:'BIA_OpRisk = 0.15 × avg(Gross_Income, 3 years)', vars:[['0.15','Alpha factor (Basel II fixed)','—','15%'],['Gross_Income','3-year average gross income','XAF B','NII + NIR']], source:'Basel II — Operational Risk Capital Charge, §649' },
+];
+
+function renderFormulas() {
+  document.getElementById('formula-blocks').innerHTML = FORMULAS.map(f=>`
+    <div class="border border-gray-800 rounded-xl p-4">
+      <h3 class="text-sm font-bold text-indigo-300 mb-2">${f.name}</h3>
+      <div class="formula mb-3">${f.formula}</div>
+      <table class="w-full text-xs mb-2 ref-table"><thead><tr><th class="text-left">Variable</th><th class="text-left">Description</th><th class="text-left">Unit</th><th class="text-left">CEMAC Range</th></tr></thead>
+      <tbody>${f.vars.map(([v,d,u,r])=>`<tr><td class="font-mono text-emerald-400">${v}</td><td class="text-slate-300">${d}</td><td class="text-slate-400">${u}</td><td class="text-slate-400">${r}</td></tr>`).join('')}</tbody></table>
+      <div class="text-[10px] text-slate-500">Source: ${f.source}</div>
+    </div>`).join('');
+}
+renderFormulas();
+
+const MODELS = [
+  { name:'Parametric VaR (Variance-Covariance)', desc:'Estimates maximum potential loss using the assumption that portfolio returns follow a normal distribution. The 1-day, 99% VaR is computed as σ × 2.326, where σ is daily volatility.', assumptions:['Returns are normally distributed','Volatility and correlations are stable','Linear exposures only'], limitations:['Underestimates tail risk (fat tails)','Assumes static correlations','Fails during market dislocations'], used:'KPI 2 — RA-NISR (VaR sub-metric)' },
+  { name:'Basel II IRB Foundation Approach', desc:'Banks supply internal PD estimates; LGD and EAD are set by supervisors (LGD=45% for unsecured). Capital requirement = f(PD,LGD,M,R) per Basel formula.', assumptions:['PD derived from internal rating models','LGD=45% (supervisory)','1-year default horizon'], limitations:['Sensitive to PD model accuracy','Pro-cyclical capital requirements','Requires COBAC model approval'], used:'KPI 1 (EL), KPI 2 (EL Rate, RA-NISR)' },
+  { name:'Basel III Capital Framework', desc:'Post-2008 global standard requiring higher quality capital (CET1), leverage limits, and conservation/countercyclical buffers. Implemented in CEMAC by COBAC 2023.', assumptions:['CET1 as core capital layer','RWA computed per standardised/IRB','2.5% conservation buffer always applicable'], limitations:['Complex RWA calculations','Implementation lag in CEMAC','Does not fully capture climate/sovereign risks'], used:'KPI 5 — CAR (Tier 1 & Total)' },
+  { name:'COBAC Prudential Framework', desc:'CEMAC adaptation of Basel III, with transitional minimums: LCR ≥ 80%, Tier 1 ≥ 8%, Total CAR ≥ 11.5%. Supervised by COBAC Secretariat in Libreville.', assumptions:['HQLA includes BEAC reserves and CEMAC sovereign bonds','30-day outflow period for LCR','Supervisory LGD for most exposures'], limitations:['Transitional floors below Basel III','Limited public SREP data','Sparse interbank market data for NSFR'], used:'KPI 4 (LCR floor), KPI 5 (CAR minimums)' },
+  { name:'Basic Indicator Approach (OpRisk)', desc:'The simplest Basel II operational risk capital method. Banks hold 15% of their 3-year average positive gross income as capital against operational loss.', assumptions:['Gross income as OpRisk proxy','Historical 3-year average','No internal loss data required'], limitations:['Blunt — no risk differentiation','Penalises low-margin periods','Replaced by Standardised in Basel IV'], used:'Reference only (KPI 3 context)' },
+  { name:'Herfindahl-Hirschman Index (Revenue)', desc:'Measures revenue concentration: HHI = Σ(share_i²). A value near 0 signals perfect diversification; near 1 means a single stream dominates. Diversity Index = 1 − HHI.', assumptions:['NIR split into 4 synthetic streams','Shares computed from current-period NIR allocation','All streams are viable revenue lines'], limitations:['Does not capture revenue volatility','Static snapshot — misses seasonal patterns','Number of streams affects HHI scale'], used:'KPI 3 — NIR Scaling Factor' },
+  { name:'Numpy Geometric Random Walk', desc:'Synthetic market variables are simulated via a mean-reverting random walk: X_{t+1} = X_t + κ(μ − X_t) + σ·ε, where κ=0.08 and ε ~ N(0,1).', assumptions:['Mean reversion to CEMAC baselines','Gaussian noise (numpy default_rng)','30-second tick interval'], limitations:['Does not model regime changes','Independence across variables','Cannot replicate real-world fat tails'], used:'All KPIs — synthetic data generation' },
+  { name:'Mean-Reversion Stress Model', desc:'Stress events are triggered probabilistically (8% per tick) and apply multiplicative shocks to selected state variables for a fixed number of ticks before reverting to baseline.', assumptions:['Stress events are independent','Multipliers drawn uniformly from scenario ranges','Reversion is immediate after stress duration'], limitations:['Overly abrupt onset and reversion','Single-factor shocks (no correlation)','Fixed duration underestimates persistence'], used:'All KPIs — stress scenario simulation' },
+];
+
+function renderModels() {
+  document.getElementById('model-cards').innerHTML = MODELS.map(m=>`
+    <div class="model-card"><h3>${m.name}</h3>
+    <p class="text-xs text-slate-300 mb-2 leading-relaxed">${m.desc}</p>
+    <div class="text-[10px] text-slate-500 mb-1 uppercase tracking-wide font-semibold">Assumptions</div>
+    <ul class="text-xs text-slate-400 list-disc list-inside mb-2 space-y-0.5">${m.assumptions.map(a=>`<li>${a}</li>`).join('')}</ul>
+    <div class="text-[10px] text-slate-500 mb-1 uppercase tracking-wide font-semibold">Limitations</div>
+    <ul class="text-xs text-slate-400 list-disc list-inside mb-2 space-y-0.5">${m.limitations.map(l=>`<li>${l}</li>`).join('')}</ul>
+    <div class="text-[10px] text-indigo-400 font-semibold">Used in: ${m.used}</div></div>`).join('');
+}
+renderModels();
+</script>
+</body>
+</html>
